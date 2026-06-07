@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Number Guessing Game</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@700;900&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --green: #00ff88;
+      --green-dim: #00cc6a;
+      --green-glow: rgba(0,255,136,0.25);
+      --red: #ff4466;
+      --yellow: #ffcc00;
+      --bg: #050f08;
+      --card: #0a1a0f;
+      --border: #1a3a22;
+    }
+
+    body {
+      background: var(--bg);
+      font-family: 'Share Tech Mono', monospace;
+      color: var(--green);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Scanline effect */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.08) 2px,
+        rgba(0,0,0,0.08) 4px
+      );
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    /* Grid background */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0,255,136,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,255,136,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+    }
+
+    .terminal {
+      width: 100%;
+      max-width: 560px;
+      padding: 16px;
+      position: relative;
+      z-index: 10;
+      animation: fadeIn 0.6s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .window {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 0 40px var(--green-glow), 0 0 80px rgba(0,255,136,0.05);
+      overflow: hidden;
+    }
+
+    /* Title bar */
+    .titlebar {
+      background: #0d2015;
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .dots { display: flex; gap: 6px; }
+    .dot {
+      width: 12px; height: 12px;
+      border-radius: 50%;
+    }
+    .dot.red { background: #ff5f57; }
+    .dot.yellow { background: #ffbd2e; }
+    .dot.green { background: #28ca41; }
+
+    .title-text {
+      font-family: 'Orbitron', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--green-dim);
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      margin: 0 auto;
+      padding-right: 30px;
+    }
+
+    /* Body */
+    .body { padding: 28px 28px 32px; }
+
+    .header {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+
+    .header h1 {
+      font-family: 'Orbitron', monospace;
+      font-size: 22px;
+      font-weight: 900;
+      color: var(--green);
+      text-shadow: 0 0 20px var(--green-glow);
+      letter-spacing: 2px;
+      line-height: 1.3;
+    }
+
+    .header p {
+      font-size: 12px;
+      color: #3a6b48;
+      margin-top: 6px;
+      letter-spacing: 1px;
+    }
+
+    /* Log area */
+    .log {
+      background: #030a05;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 16px;
+      min-height: 160px;
+      max-height: 200px;
+      overflow-y: auto;
+      margin-bottom: 20px;
+      font-size: 13px;
+      line-height: 1.8;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+
+    .log::-webkit-scrollbar { width: 4px; }
+    .log::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .log-line { display: flex; gap: 8px; align-items: flex-start; }
+    .log-line .prompt { color: #2a5a38; flex-shrink: 0; }
+    .log-line.hint { color: var(--yellow); }
+    .log-line.win { color: var(--green); font-weight: bold; }
+    .log-line.error { color: var(--red); }
+    .log-line.info { color: #4a8a5a; }
+
+    /* Stats row */
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .stat-box {
+      background: #030a05;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 10px;
+      text-align: center;
+    }
+
+    .stat-label {
+      font-size: 9px;
+      color: #2a5a38;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .stat-value {
+      font-family: 'Orbitron', monospace;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--green);
+      text-shadow: 0 0 10px var(--green-glow);
+    }
+
+    /* Range bar */
+    .range-bar {
+      margin-bottom: 20px;
+    }
+
+    .range-label {
+      font-size: 10px;
+      color: #2a5a38;
+      letter-spacing: 2px;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+    }
+
+    .bar-track {
+      background: #030a05;
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      height: 6px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #00ff88, #00cc6a);
+      box-shadow: 0 0 8px var(--green-glow);
+      transition: all 0.4s ease;
+      border-radius: 2px;
+    }
+
+    .bar-marker {
+      position: absolute;
+      top: -3px;
+      width: 2px;
+      height: 12px;
+      background: var(--yellow);
+      box-shadow: 0 0 6px rgba(255,204,0,0.6);
+      transition: left 0.4s ease;
+      transform: translateX(-50%);
+    }
+
+    /* Input area */
+    .input-row {
+      display: flex;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .input-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      background: #030a05;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 0 12px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .input-wrap:focus-within {
+      border-color: var(--green-dim);
+      box-shadow: 0 0 12px var(--green-glow);
+    }
+
+    .input-prefix {
+      color: var(--green-dim);
+      font-size: 14px;
+      margin-right: 8px;
+      flex-shrink: 0;
+    }
+
+    input[type="number"] {
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--green);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 18px;
+      width: 100%;
+      padding: 12px 0;
+      -moz-appearance: textfield;
+    }
+
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; }
+
+    input::placeholder { color: #1a3a22; }
+
+    .btn-guess {
+      background: var(--green);
+      color: var(--bg);
+      border: none;
+      border-radius: 4px;
+      font-family: 'Orbitron', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      padding: 0 20px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-transform: uppercase;
+    }
+
+    .btn-guess:hover {
+      background: #00ffaa;
+      box-shadow: 0 0 20px var(--green-glow);
+      transform: translateY(-1px);
+    }
+
+    .btn-guess:active { transform: translateY(0); }
+    .btn-guess:disabled { opacity: 0.3; cursor: not-allowed; transform: none; }
+
+    /* Win screen */
+    .win-screen {
+      display: none;
+      text-align: center;
+      padding: 10px 0;
+      animation: popIn 0.4s ease;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.8); opacity: 0; }
+      70% { transform: scale(1.05); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .win-screen.show { display: block; }
+
+    .win-emoji { font-size: 48px; margin-bottom: 10px; }
+
+    .win-title {
+      font-family: 'Orbitron', monospace;
+      font-size: 20px;
+      font-weight: 900;
+      color: var(--green);
+      text-shadow: 0 0 30px var(--green);
+      letter-spacing: 3px;
+      margin-bottom: 6px;
+    }
+
+    .win-sub { font-size: 13px; color: #4a8a5a; margin-bottom: 20px; }
+
+    .btn-restart {
+      background: transparent;
+      border: 1px solid var(--green-dim);
+      color: var(--green);
+      font-family: 'Orbitron', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      padding: 12px 28px;
+      border-radius: 4px;
+      cursor: pointer;
+      text-transform: uppercase;
+      transition: all 0.2s;
+    }
+
+    .btn-restart:hover {
+      background: var(--green);
+      color: var(--bg);
+      box-shadow: 0 0 20px var(--green-glow);
+    }
+
+    /* Shake animation */
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+
+    .shake { animation: shake 0.3s ease; }
+
+    /* Cursor blink */
+    .cursor {
+      display: inline-block;
+      width: 8px;
+      height: 14px;
+      background: var(--green);
+      margin-left: 2px;
+      vertical-align: middle;
+      animation: blink 1s step-end infinite;
+    }
+
+    @keyframes blink {
+      0%,100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="terminal">
+    <div class="window">
+      <div class="titlebar">
+        <div class="dots">
+          <div class="dot red"></div>
+          <div class="dot yellow"></div>
+          <div class="dot green"></div>
+        </div>
+        <div class="title-text">guess.exe</div>
+      </div>
+
+      <div class="body">
+        <div class="header">
+          <h1>NUMBER GUESSING<br>GAME</h1>
+          <p>// RANGE: 1 — 100 // GOOD LUCK //</p>
+        </div>
+
+        <div class="log" id="log">
+          <div class="log-line info"><span class="prompt">&gt;</span><span>System initialized. Number generated.</span></div>
+          <div class="log-line info"><span class="prompt">&gt;</span><span>Enter your guess below.<span class="cursor"></span></span></div>
+        </div>
+
+        <div class="stats">
+          <div class="stat-box">
+            <span class="stat-label">Tries</span>
+            <span class="stat-value" id="tries">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Low</span>
+            <span class="stat-value" id="low">1</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">High</span>
+            <span class="stat-value" id="high">100</span>
+          </div>
+        </div>
+
+        <div class="range-bar">
+          <div class="range-label">// Narrowed Range</div>
+          <div class="bar-track">
+            <div class="bar-fill" id="bar" style="width:100%"></div>
+            <div class="bar-marker" id="marker" style="left:50%"></div>
+          </div>
+        </div>
+
+        <div id="game-area">
+          <div class="input-row">
+            <div class="input-wrap">
+              <span class="input-prefix">&gt;_</span>
+              <input type="number" id="guessInput" min="1" max="100" placeholder="Enter number..." autofocus/>
+            </div>
+            <button class="btn-guess" id="guessBtn" onclick="makeGuess()">GUESS</button>
+          </div>
+        </div>
+
+        <div class="win-screen" id="winScreen">
+          <div class="win-emoji">🎯</div>
+          <div class="win-title">YOU WIN!</div>
+          <div class="win-sub" id="winMsg"></div>
+          <button class="btn-restart" onclick="restart()">[ PLAY AGAIN ]</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let secret = random();
+    let tries = 0;
+    let low = 1, high = 100;
+    let gameOver = false;
+
+    function random() {
+      return Math.floor(Math.random() * 100) + 1;
+    }
+
+    function log(msg, type = 'info') {
+      const logEl = document.getElementById('log');
+      const line = document.createElement('div');
+      line.className = `log-line ${type}`;
+      line.innerHTML = `<span class="prompt">&gt;</span><span>${msg}</span>`;
+      logEl.appendChild(line);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function updateStats() {
+      document.getElementById('tries').textContent = tries;
+      document.getElementById('low').textContent = low;
+      document.getElementById('high').textContent = high;
+
+      const range = high - low;
+      const fillPct = (range / 99) * 100;
+      document.getElementById('bar').style.width = fillPct + '%';
+
+      const markerPct = ((low + high) / 2 - 1) / 99 * 100;
+      document.getElementById('marker').style.left = markerPct + '%';
+    }
+
+    function makeGuess() {
+      if (gameOver) return;
+
+      const input = document.getElementById('guessInput');
+      const val = parseInt(input.value);
+
+      if (!val || val < 1 || val > 100) {
+        input.parentElement.classList.add('shake');
+        setTimeout(() => input.parentElement.classList.remove('shake'), 300);
+        log('Invalid input! Enter a number between 1-100.', 'error');
+        input.value = '';
+        input.focus();
+        return;
+      }
+
+      tries++;
+
+      if (val === secret) {
+        log(`You guessed ${val} — CORRECT! 🎯`, 'win');
+        gameOver = true;
+        updateStats();
+
+        setTimeout(() => {
+          document.getElementById('game-area').style.display = 'none';
+          const winScreen = document.getElementById('winScreen');
+          winScreen.classList.add('show');
+          const rating = tries <= 5 ? '🔥 Legendary!' : tries <= 8 ? '⚡ Great job!' : tries <= 12 ? '👍 Not bad!' : '😅 Keep practicing!';
+          document.getElementById('winMsg').textContent = `Found ${secret} in ${tries} ${tries === 1 ? 'try' : 'tries'} — ${rating}`;
+        }, 400);
+        return;
+      }
+
+      if (val > secret) {
+        log(`${val} is too HIGH — go lower ↓`, 'hint');
+        if (val < high) { high = val - 1; }
+      } else {
+        log(`${val} is too LOW — go higher ↑`, 'hint');
+        if (val > low) { low = val + 1; }
+      }
+
+      updateStats();
+      input.value = '';
+      input.focus();
+    }
+
+    function restart() {
+      secret = random();
+      tries = 0;
+      low = 1;
+      high = 100;
+      gameOver = false;
+
+      document.getElementById('log').innerHTML = `
+        <div class="log-line info"><span class="prompt">&gt;</span><span>New game started. Number regenerated.</span></div>
+        <div class="log-line info"><span class="prompt">&gt;</span><span>Enter your guess below.<span class="cursor"></span></span></div>
+      `;
+
+      document.getElementById('winScreen').classList.remove('show');
+      document.getElementById('game-area').style.display = 'block';
+      updateStats();
+
+      setTimeout(() => {
+        document.getElementById('guessInput').focus();
+      }, 100);
+    }
+
+    // Enter key support
+    document.getElementById('guessInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') makeGuess();
+    });
+
+    updateStats();
+  </script>
+</body>
+</html>
